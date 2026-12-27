@@ -1,5 +1,5 @@
 export type UserRole = 'owner' | 'admin'
-export type ProductCategory = 'samp_skins' | 'tools' | 'other'
+export type ProductCategory = string
 export type ProductStatus = 'available' | 'low_stock' | 'sold_out' | 'hidden'
 export type OrderStatus =
   | 'pending'
@@ -19,17 +19,36 @@ export type RequestStatus =
   | 'declined'
   | 'cancelled'
 export type RequestKind = 'from_zero' | 'modify'
-export type ReviewStatus = 'pending' | 'published' | 'hidden'
 export type AnnouncementLevel = 'info' | 'warning' | 'success'
 export type RouteTarget = 'owner' | 'admin'
 
 export interface Profile {
   id: string
-  phone: string
+  username: string
+  phone?: string | null
   displayName: string
   role: UserRole
   isActive: boolean
   createdAt: string
+}
+
+export interface StaffRole {
+  id: string
+  slug: string
+  name: string
+  level: number
+  description: string
+  canManageRolesCategories: boolean
+  createdAt?: string
+}
+
+export interface StoreCategory {
+  id: string
+  slug: string
+  label: string
+  description: string
+  sortOrder: number
+  isActive: boolean
 }
 
 export interface SiteSettings {
@@ -81,8 +100,6 @@ export interface ProductWithInventory extends Product {
   reservedSlots: number
   status: ProductStatus
   salesCount: number
-  ratingAverage: number | null
-  ratingCount: number
 }
 
 export interface SlotSummary {
@@ -162,17 +179,6 @@ export interface RequestComponentLine {
   label: string
   price: number
   quantity: number
-}
-
-export interface Review {
-  id: string
-  productId: string | null
-  authorName: string
-  rating: number
-  body: string
-  status: ReviewStatus
-  isFeatured: boolean
-  createdAt: string
 }
 
 export interface Faq {

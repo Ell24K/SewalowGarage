@@ -2,35 +2,39 @@ import { NavLink, Outlet, Link } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
-  BadgeCheck,
   Bell,
   CalendarClock,
   ClipboardList,
+  Disc3,
   FileBarChart,
+  FolderTree,
   LayoutDashboard,
   ListChecks,
   LogOut,
   Menu,
   MessageSquare,
+  Music,
   Package,
+  Pause,
+  Play,
   Settings,
   SlidersHorizontal,
-  Star,
   X,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useSite } from '../context/SiteContext'
 import { cn } from '../lib/format'
 import { DutyToggle } from './components/DutyToggle'
-import { displayPhone } from '../lib/phone'
 import { expireStaleOrders } from '../lib/checkout'
+import { useMusic } from './context/MusicContext'
 
 const navItems = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/admin/orders', label: 'Orders', icon: ClipboardList },
   { to: '/admin/requests', label: 'Requests', icon: MessageSquare },
   { to: '/admin/products', label: 'Products', icon: Package },
-  { to: '/admin/reviews', label: 'Reviews', icon: Star },
+  { to: '/admin/roles-categories', label: 'Roles & Categories', icon: FolderTree, roles: ['owner', 'admin'] },
+  { to: '/admin/music', label: 'Music Station', icon: Music },
   { to: '/admin/catalog', label: 'Components', icon: SlidersHorizontal },
   { to: '/admin/faq', label: 'FAQ', icon: ListChecks },
   { to: '/admin/announcements', label: 'Announcements', icon: Bell },
@@ -42,6 +46,7 @@ const navItems = [
 export function AdminLayout() {
   const { profile, signOut } = useAuth()
   const { settings } = useSite()
+  const { currentTrack, playing, togglePlay } = useMusic()
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
@@ -57,6 +62,15 @@ export function AdminLayout() {
       .join('')
   }, [profile])
 
+  const visibleNav = useMemo(
+    () =>
+      navItems.filter((item) => {
+        if (!item.roles) return true
+        return profile ? item.roles.includes(profile.role) : false
+      }),
+    [profile],
+  )
+
   return (
     <div className="min-h-dvh bg-garage-950">
       <header className="sticky top-0 z-30 border-b border-garage-700 bg-garage-950/95 backdrop-blur-sm">
@@ -71,13 +85,35 @@ export function AdminLayout() {
           </button>
 
           <Link to="/admin" className="flex items-center gap-2">
-            <span className="grid size-7 place-items-center bg-orange text-garage-950">
-              <BadgeCheck className="size-4" />
-            </span>
+            <video
+              src={`${import.meta.env.BASE_URL}logo.mp4`}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className="size-7 shrink-0 object-cover"
+            />
             <span className="font-display text-sm uppercase tracking-[0.1em] text-offwhite">Garage admin</span>
           </Link>
 
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
+            {currentTrack ? (
+              <div className="hidden items-center gap-2 border border-garage-700 bg-garage-900 px-2.5 py-1 md:flex">
+                <Disc3 className={cn('size-3.5 text-orange', playing ? 'animate-spin' : '')} />
+                <Link to="/admin/music" className="max-w-32 truncate text-xs text-garage-200 hover:text-amber">
+                  {currentTrack.title}
+                </Link>
+                <button
+                  type="button"
+                  onClick={togglePlay}
+                  className="text-amber hover:text-orange"
+                  aria-label={playing ? 'Pause music' : 'Play music'}
+                >
+                  {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+                </button>
+              </div>
+            ) : null}
+
             {profile ? <DutyToggle compact /> : null}
             <Link to="/" className="hidden items-center gap-1.5 text-xs text-garage-400 hover:text-offwhite sm:flex">
               <ArrowLeft className="size-3.5" /> Storefront
@@ -89,7 +125,7 @@ export function AdminLayout() {
               <div className="hidden leading-tight sm:block">
                 <p className="text-xs text-offwhite">{profile?.displayName}</p>
                 <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-garage-500">
-                  {profile?.role} · {displayPhone(profile?.phone ?? '')}
+                  {profile?.role} · @{profile?.username}
                 </p>
               </div>
               <button
@@ -113,7 +149,7 @@ export function AdminLayout() {
           )}
         >
           <nav className="flex flex-col gap-0.5 p-2">
-            {navItems.map((item) => (
+            {visibleNav.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

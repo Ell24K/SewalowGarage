@@ -5,12 +5,12 @@ import { Alert, Spinner } from '../../components/ui/Layout'
 import { StatusPill } from '../../components/ui/Pill'
 import { Button } from '../../components/ui/Button'
 import { Checkbox, Field, NumberInput, Select, TextArea, TextInput } from '../../components/ui/Field'
-import { fetchAdminProducts } from '../../lib/data'
+import { fetchAdminProducts, fetchStoreCategories } from '../../lib/data'
 import { requireClient, toAppError } from '../../lib/supabase'
 import { productFormSchema } from '../../lib/validation'
 import { slugify, formatPrice } from '../../lib/format'
-import { categoryLabels } from '../../lib/products'
-import type { ProductCategory, ProductWithInventory } from '../../types/domain'
+import { getCategoryLabel } from '../../lib/products'
+import type { ProductCategory, ProductWithInventory, StoreCategory } from '../../types/domain'
 import { productImageUrl, uploadProductImage } from '../../lib/storage'
 import { logAudit } from '../lib/adminApi'
 import { useAuth } from '../../context/AuthContext'
@@ -31,7 +31,6 @@ type EditableProduct = {
   isFeatured: boolean
   isPublished: boolean
   sortOrder: number
-  specsText: string
   thumbnailPath: string | null
 }
 
@@ -50,7 +49,6 @@ function emptyProduct(): EditableProduct {
     isFeatured: false,
     isPublished: true,
     sortOrder: 100,
-    specsText: '',
     thumbnailPath: null,
   }
 }
@@ -71,29 +69,15 @@ function toEditable(product: ProductWithInventory): EditableProduct {
     isFeatured: product.isFeatured,
     isPublished: product.isPublished,
     sortOrder: product.sortOrder,
-    specsText: Object.entries(product.specs)
-      .map(([key, value]) => `${key}: ${value}`)
-      .join('\n'),
     thumbnailPath: product.thumbnailPath,
   }
-}
-
-function parseSpecs(text: string): Record<string, string> {
-  const result: Record<string, string> = {}
-  for (const line of text.split('\n')) {
-    const index = line.indexOf(':')
-    if (index <= 0) continue
-    const key = line.slice(0, index).trim()
-    const value = line.slice(index + 1).trim()
-    if (key && value) result[key] = value
-  }
-  return result
 }
 
 export function ProductsPage() {
   const { profile } = useAuth()
   const { notify } = useToast()
   const [products, setProducts] = useState<ProductWithInventory[]>([])
+  const [categories, setCategories] = useState<StoreCategory[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<EditableProduct | null>(null)
@@ -105,8 +89,9 @@ export function ProductsPage() {
 
   const load = useCallback(async () => {
     try {
-      const rows = await fetchAdminProducts()
+      const [rows, catRows] = await Promise.all([fetchAdminProducts(), fetchStoreCategories()])
       setProducts(rows)
+      setCategories(catRows)
       setError(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load products.')
@@ -150,10 +135,10 @@ export function ProductsPage() {
         name: editing.name.trim(),
         sku: editing.sku.trim().toUpperCase(),
         slug: editing.slug.trim(),
-        category: editing.category,
+        category: editing.category as 'samp_skins' | 'tools' | 'other',
         price: Math.round(editing.price),
         description: editing.description.trim(),
-        specs: parseSpecs(editing.specsText),
+        specs: {},
         compatibility: editing.compatibility.trim(),
         thumbnail_path: editing.thumbnailPath,
         images: editing.thumbnailPath ? [editing.thumbnailPath] : [],
@@ -284,7 +269,7 @@ export function ProductsPage() {
                       </div>
                     </div>
                   </Td>
-                  <Td className="text-xs">{categoryLabels[product.category]}</Td>
+                  <Td className="text-xs">{getCategoryLabel(product.category, categories)}</Td>
                   <Td className="whitespace-nowrap font-mono text-xs">{formatPrice(product.price)}</Td>
                   <Td className="whitespace-nowrap font-mono text-xs">
                     {product.availableSlots} open
@@ -296,9 +281,9 @@ export function ProductsPage() {
                     <StatusPill status={product.status} />
                   </Td>
                   <Td>
-                    <div className="flex gap-1">
-                      {product.isFeatured ? <span className="bg-garage-800 px-1.5 py-0.5 text-[10px] text-amber">Featured</span> : null}
-                      {product.isBestSeller ? <span className="bg-garage-800 px-1.5 py-0.5 text-[10px] text-orange">Best</span> : null}
+                    <div className="flex gap-2 font-mono text-[10px] uppercase tracking-[0.12em]">
+                      {product.isFeatured ? <span className="text-amber">Featured</span> : null}
+                      {product.isBestSeller ? <span className="text-orange">Best</span> : null}
                     </div>
                   </Td>
                   <Td>
@@ -371,9 +356,18 @@ export function ProductsPage() {
                   value={editing.category}
                   onChange={(event) => setEditing({ ...editing, category: event.target.value as ProductCategory })}
                 >
-                  <option value="samp_skins">SA-MP Skins</option>
-                  <option value="tools">Tools</option>
-                  <option value="other">Other Things</option>
+                  {(categories.length > 0
+                    ? categories
+                    : [
+                        { id: '1', slug: 'samp_skins', label: 'SA-MP Skins', description: '', sortOrder: 10, isActive: true },
+                        { id: '2', slug: 'tools', label: 'Tools', description: '', sortOrder: 20, isActive: true },
+                        { id: '3', slug: 'other', label: 'Other Things', description: '', sortOrder: 30, isActive: true },
+                      ]
+                  ).map((cat) => (
+                    <option key={cat.slug} value={cat.slug}>
+                      {cat.label}
+                    </option>
+                  ))}
                 </Select>
               </Field>
               <Field label="Price (IDR)" required>
@@ -418,15 +412,6 @@ export function ProductsPage() {
               <TextInput
                 value={editing.compatibility}
                 onChange={(event) => setEditing({ ...editing, compatibility: event.target.value })}
-              />
-            </Field>
-
-            <Field label="Specifications" hint="One per line, key: value">
-              <TextArea
-                value={editing.specsText}
-                onChange={(event) => setEditing({ ...editing, specsText: event.target.value })}
-                className="min-h-24 font-mono text-xs"
-                placeholder={'polygons: 3.2k tris\ntexture: 512x512\nfiles: dff, txd, readme'}
               />
             </Field>
 

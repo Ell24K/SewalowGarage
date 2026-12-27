@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { CheckCircle2, Clock, Copy, FileUp, MessageCircle, Package } from 'lucide-react'
+import { CheckCircle2, Clock, Copy, MessageCircle, Package } from 'lucide-react'
 import { supabase, toAppError } from '../lib/supabase'
-import { attachPaymentProof, checkoutErrorMessage } from '../lib/checkout'
 import type { OrderStatus } from '../types/domain'
-import { Section, Alert, Spinner, EmptyState } from '../components/ui/Layout'
+import { Section, Spinner, EmptyState } from '../components/ui/Layout'
 import { OrderStatusPill } from '../components/ui/Pill'
-import { Button, AnchorButton, LinkButton } from '../components/ui/Button'
-import { Field, TextInput } from '../components/ui/Field'
+import { AnchorButton, LinkButton } from '../components/ui/Button'
 import { countdown, formatDateTime, formatPrice } from '../lib/format'
 import { useResolvedSettings } from '../context/SiteContext'
 import { useToast } from '../context/ToastContext'
@@ -36,10 +34,6 @@ export default function OrderPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
-  const [file, setFile] = useState<File | null>(null)
-  const [reference, setReference] = useState('')
-  const [uploading, setUploading] = useState(false)
-  const [uploadError, setUploadError] = useState<string | null>(null)
 
   const loadOrder = async (orderCode: string) => {
     if (!supabase) throw toAppError('Supabase is not configured.')
@@ -93,27 +87,6 @@ export default function OrderPage() {
     }
   }
 
-  const handleUpload = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (!order || !file) return
-    setUploadError(null)
-    setUploading(true)
-    try {
-      await attachPaymentProof(order.order_code, file, reference)
-      notify('Receipt uploaded. An admin will confirm the payment.', 'success')
-      setFile(null)
-      setReference('')
-      const refreshed = await loadOrder(order.order_code)
-      if (refreshed) setOrder(refreshed)
-    } catch (cause) {
-      const message = cause instanceof Error ? checkoutErrorMessage(cause.message) : 'Upload failed.'
-      setUploadError(message)
-      notify(message, 'error')
-    } finally {
-      setUploading(false)
-    }
-  }
-
   if (loading) {
     return (
       <Section>
@@ -136,7 +109,6 @@ export default function OrderPage() {
   }
 
   const expiredByClock = order.status === 'pending' && new Date(order.expires_at).getTime() <= Date.now()
-  const canUpload = (order.status === 'pending' || order.status === 'payment_review') && !expiredByClock
 
   return (
     <Section>
@@ -212,42 +184,10 @@ export default function OrderPage() {
             <p className="label-eyebrow mb-2">How to pay</p>
             <p className="text-sm leading-relaxed text-garage-300">
               {settings.paymentInstructions ||
-                'Transfer the exact total, then upload the receipt below. An admin confirms the payment manually.'}
+                'Transfer the exact total, then confirm your order on WhatsApp. No receipt screenshot upload is required on this page.'}
             </p>
           </div>
         </div>
-
-        {canUpload ? (
-          <form onSubmit={handleUpload} className="mt-4 border border-garage-700 bg-garage-900 p-5">
-            <div className="mb-4 flex items-center gap-2">
-              <FileUp className="size-4 text-orange" />
-              <p className="text-sm text-offwhite">
-                {order.has_proof ? 'Replace the receipt' : 'Upload the payment receipt'}
-              </p>
-            </div>
-            <div className="space-y-3">
-              <Field label="Receipt file" hint="PNG, JPG, WEBP, or PDF · max 4 MB">
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,application/pdf"
-                  onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-                  className="w-full border border-garage-600 bg-garage-950 px-3 py-2 text-sm file:mr-3 file:border-0 file:bg-garage-800 file:px-3 file:py-1.5 file:text-xs file:text-offwhite"
-                />
-              </Field>
-              <Field label="Reference" hint="Optional">
-                <TextInput
-                  value={reference}
-                  onChange={(event) => setReference(event.target.value)}
-                  placeholder="Transfer reference or sender name"
-                />
-              </Field>
-              {uploadError ? <Alert tone="danger">{uploadError}</Alert> : null}
-              <Button type="submit" loading={uploading} disabled={!file}>
-                Submit receipt
-              </Button>
-            </div>
-          </form>
-        ) : null}
 
         {order.has_proof ? (
           <div className="mt-4 border border-garage-700 bg-garage-900 p-4">

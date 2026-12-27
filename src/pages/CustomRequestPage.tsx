@@ -13,25 +13,28 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { fetchCatalog, fetchComponentCatalog } from '../lib/data'
+import { fetchComponentCatalog } from '../lib/data'
 import { submitCustomRequest } from '../lib/checkout'
 import { uploadReferenceFiles } from '../lib/storage'
 import { createRequestSchema } from '../lib/validation'
-import type { ComponentCatalogItem, ProductWithInventory, RequestResult, RequestKind } from '../types/domain'
+import type { ComponentCatalogItem, RequestResult, RequestKind } from '../types/domain'
 import { formatPrice } from '../lib/format'
 import { Section, Alert, Spinner } from '../components/ui/Layout'
 import { Button, AnchorButton, LinkButton } from '../components/ui/Button'
-import { Field, TextArea, TextInput, Select } from '../components/ui/Field'
+import { Field, TextArea, TextInput } from '../components/ui/Field'
 import { Tag } from '../components/ui/Pill'
 import { useResolvedSettings } from '../context/SiteContext'
 import { useToast } from '../context/ToastContext'
 import { cn } from '../lib/format'
 import { isValidPhone } from '../lib/phone'
 
+const FULLPED_BASE_PRICE = 20000
+const MOD_PART_PRICE = 5000
+
 const steps = [
-  { label: 'Scope', hint: 'What needs building' },
-  { label: 'Components', hint: 'How it gets priced' },
-  { label: 'Details', hint: 'Who to contact' },
+  { label: 'Scope', hint: 'Fullped or modify' },
+  { label: 'Modif / Parts', hint: '5K per object/part' },
+  { label: 'Skin & Details', hint: 'Upload & contact' },
 ]
 
 export default function CustomRequestPage() {
@@ -39,18 +42,16 @@ export default function CustomRequestPage() {
   const settings = useResolvedSettings()
   const { notify } = useToast()
 
-  const presetProduct = searchParams.get('product') ?? ''
-  const presetKind = searchParams.get('kind') === 'from_zero' ? 'from_zero' : searchParams.get('kind') === 'modify' ? 'modify' : null
+  const presetKind =
+    searchParams.get('kind') === 'from_zero' ? 'from_zero' : searchParams.get('kind') === 'modify' ? 'modify' : null
 
   const [kind, setKind] = useState<RequestKind>(presetKind ?? 'modify')
-  const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [buyerName, setBuyerName] = useState('')
   const [buyerPhone, setBuyerPhone] = useState('')
-  const [baseProductId, setBaseProductId] = useState(presetProduct)
+  const [customPartCount, setCustomPartCount] = useState(1)
   const [selection, setSelection] = useState<Record<string, number>>({})
   const [files, setFiles] = useState<File[]>([])
-  const [catalog, setCatalog] = useState<ProductWithInventory[]>([])
   const [components, setComponents] = useState<ComponentCatalogItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -62,14 +63,9 @@ export default function CustomRequestPage() {
     let active = true
     void (async () => {
       try {
-        const [products, catalogRows] = await Promise.all([fetchCatalog(), fetchComponentCatalog()])
+        const catalogRows = await fetchComponentCatalog()
         if (!active) return
-        setCatalog(products)
         setComponents(catalogRows)
-        if (presetProduct && products.some((product) => product.slug === presetProduct)) {
-          const match = products.find((product) => product.slug === presetProduct)
-          if (match) setBaseProductId(match.id)
-        }
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : 'Could not load request options.')
       } finally {
@@ -79,43 +75,37 @@ export default function CustomRequestPage() {
     return () => {
       active = false
     }
-  }, [presetProduct])
+  }, [])
 
   useEffect(() => {
     setSelection({})
+    setCustomPartCount(kind === 'modify' ? 1 : 0)
   }, [kind])
-
-  const skinProducts = useMemo(
-    () => catalog.filter((product) => product.category === 'samp_skins' && product.status !== 'sold_out'),
-    [catalog],
-  )
 
   const relevantComponents = useMemo(
     () => components.filter((component) => component.kind === kind),
     [components, kind],
   )
 
-  const baseProduct = useMemo(
-    () => skinProducts.find((product) => product.id === baseProductId) ?? null,
-    [skinProducts, baseProductId],
-  )
-
   const estimate = useMemo(() => {
-    let total = kind === 'modify' && baseProduct ? baseProduct.price : 0
+    let total = kind === 'from_zero' ? FULLPED_BASE_PRICE : 0
+    total += customPartCount * MOD_PART_PRICE
     for (const component of relevantComponents) {
       const quantity = selection[component.code] ?? 0
-      total += component.price * quantity
+      total += MOD_PART_PRICE * quantity
     }
     return total
-  }, [kind, baseProduct, relevantComponents, selection])
+  }, [kind, customPartCount, relevantComponents, selection])
 
-  const selectedCodes = useMemo(
-    () =>
-      relevantComponents
-        .filter((component) => (selection[component.code] ?? 0) > 0)
-        .map((component) => ({ code: component.code, quantity: selection[component.code] })),
-    [relevantComponents, selection],
-  )
+  const selectedCodes = useMemo(() => {
+    const list = relevantComponents
+      .filter((component) => (selection[component.code] ?? 0) > 0)
+      .map((component) => ({ code: component.code, quantity: selection[component.code] }))
+    if (customPartCount > 0) {
+      list.unshift({ code: 'CUSTOM_MOD_PART', quantity: customPartCount })
+    }
+    return list
+  }, [relevantComponents, selection, customPartCount])
 
   const toggleComponent = (code: string) => {
     setSelection((prev) => {
@@ -126,7 +116,7 @@ export default function CustomRequestPage() {
     })
   }
 
-  const bumpComponent = (code: string, delta: number, max = 4) => {
+  const bumpComponent = (code: string, delta: number, max = 10) => {
     setSelection((prev) => {
       const current = prev[code] ?? 0
       const next = Math.min(max, Math.max(0, current + delta))
@@ -150,11 +140,11 @@ export default function CustomRequestPage() {
     const parsed = createRequestSchema.safeParse({
       buyerName,
       buyerWhatsapp: buyerPhone,
-      title,
       description,
       kind,
-      baseProductId: kind === 'modify' ? baseProductId : null,
+      baseProductId: null,
       components: selectedCodes,
+      fileCount: files.length,
     })
     if (!parsed.success) {
       setFormError(parsed.error.issues[0]?.message ?? 'Check the form.')
@@ -171,7 +161,7 @@ export default function CustomRequestPage() {
         description: parsed.data.description,
         buyerName: parsed.data.buyerName,
         buyerWhatsapp: parsed.data.buyerWhatsapp,
-        baseProductId: parsed.data.baseProductId,
+        baseProductId: null,
         components: parsed.data.components,
         files: uploaded,
       })
@@ -197,7 +187,7 @@ export default function CustomRequestPage() {
   if (result) {
     return (
       <Section>
-        <div className="mx-auto max-w-2xl">
+        <div className="mx-auto max-w-2xl animate-fade-up">
           <div className="border border-garage-700 bg-garage-900">
             <div className="hazard-rule" />
             <div className="p-6">
@@ -210,7 +200,7 @@ export default function CustomRequestPage() {
               <dl className="mt-6 divide-y divide-garage-800 border-y border-garage-700">
                 <div className="flex justify-between py-3">
                   <dt className="text-sm text-garage-400">Estimate shown</dt>
-                  <dd className="font-display text-xl text-amber">{formatPrice(result.estimatedPrice)}</dd>
+                  <dd className="font-display text-xl text-amber">{formatPrice(estimate)}</dd>
                 </div>
                 <div className="flex justify-between py-3">
                   <dt className="text-sm text-garage-400">Routed to</dt>
@@ -220,8 +210,7 @@ export default function CustomRequestPage() {
                 </div>
               </dl>
               <p className="mt-4 text-xs leading-relaxed text-garage-500">
-                Estimates cover the components you selected. Final quotes can differ when the reference needs work
-                that is not on the list.
+                Estimates cover Fullped base (20K) and 5K per modif/object/part. Final quotes can differ if extra work is needed.
               </p>
               <div className="mt-6 flex flex-col gap-2 sm:flex-row">
                 <AnchorButton href={result.whatsappUrl} icon={<MessageCircle className="size-4" />}>
@@ -243,23 +232,18 @@ export default function CustomRequestPage() {
       <section className="border-b border-garage-700">
         <div className="mx-auto w-full max-w-[1180px] px-5 py-12 sm:px-8 lg:px-12">
           <p className="label-eyebrow mb-2">Custom request</p>
-          <h1 className="max-w-2xl text-4xl sm:text-5xl">Describe the skin. Pick the parts. See the price.</h1>
+          <h1 className="max-w-2xl text-4xl sm:text-5xl">Send your skin or reference. Pick the parts. See the price.</h1>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-garage-300">
-            The estimate updates as you tick components. An admin replaces it with a fixed quote after reading your
-            reference, and work starts once you accept.
+            Custom Skin Fullped starts at <span className="text-amber">Rp 20.000</span> (+ Rp 5.000 per modif/object/part).
+            Modify your own skin is <span className="text-amber">Rp 5.000</span> per modif/part/object.
           </p>
-          <div className="mt-6 flex flex-wrap gap-2">
+          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-garage-300">
             {steps.map((step, index) => (
-              <span
-                key={step.label}
-                className="inline-flex items-center gap-2 border border-garage-700 bg-garage-900 px-3 py-1.5"
-              >
-                <span className="grid size-5 place-items-center bg-garage-800 font-mono text-[10px] text-orange">
-                  {index + 1}
-                </span>
-                <span className="text-xs text-garage-200">{step.label}</span>
-                <span className="text-[10px] text-garage-500">{step.hint}</span>
-              </span>
+              <div key={step.label} className="flex items-center gap-2">
+                <span className="font-mono text-xs text-orange">0{index + 1}</span>
+                <span className="text-offwhite">{step.label}</span>
+                <span className="text-garage-500">— {step.hint}</span>
+              </div>
             ))}
           </div>
         </div>
@@ -291,13 +275,13 @@ export default function CustomRequestPage() {
                       value: 'modify' as RequestKind,
                       icon: Hammer,
                       title: 'Modify an existing skin',
-                      body: 'Start from a skin in the store and change the parts you want.',
+                      body: 'Send an image of your own skin. Rp 5.000 per modif / part / object.',
                     },
                     {
                       value: 'from_zero' as RequestKind,
                       icon: Palette,
-                      title: 'Build from zero',
-                      body: 'A new character from your reference, modelled and textured from scratch.',
+                      title: 'Custom skin fullped',
+                      body: 'Built from zero at Rp 20.000 base, plus Rp 5.000 per modif / object / part.',
                     },
                   ]
                 ).map((option) => (
@@ -306,7 +290,7 @@ export default function CustomRequestPage() {
                     type="button"
                     onClick={() => setKind(option.value)}
                     className={cn(
-                      'flex flex-col border p-4 text-left transition-colors',
+                      'flex flex-col border p-4 text-left transition-all duration-200',
                       kind === option.value
                         ? 'border-orange bg-orange/8'
                         : 'border-garage-700 bg-garage-900 hover:border-garage-500',
@@ -320,112 +304,124 @@ export default function CustomRequestPage() {
               </div>
             </div>
 
-            {kind === 'modify' ? (
-              <Field label="Base skin" required hint="The listing you want changed">
-                <Select value={baseProductId} onChange={(event) => setBaseProductId(event.target.value)}>
-                  <option value="">Choose a skin from the store</option>
-                  {skinProducts.map((product) => (
-                    <option key={product.id} value={product.id}>
-                      {product.name} — {formatPrice(product.price)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            ) : null}
-
-            <Field label="Request title" required hint={`${title.length}/120`}>
-              <TextInput
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder="Mechanic with a red jacket and a tool bag"
-                maxLength={120}
-              />
-            </Field>
-
-            <Field label="What should change" required hint={`${description.length}/4000`}>
+            <Field label="What should change / be built" required hint={`${description.length}/4000`}>
               <TextArea
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
-                placeholder="Describe the outfit, colors, props, and anything the reference does not show. Mention the server version if it matters."
+                placeholder="Describe the outfit, colors, props, parts, or objects you want added or modified."
                 className="min-h-32"
                 maxLength={4000}
               />
             </Field>
 
             <div>
-              <p className="mb-2 text-xs font-medium uppercase tracking-[0.12em] text-garage-200">2. Components</p>
-              <div className="space-y-2">
-                {relevantComponents.map((component) => {
-                  const quantity = selection[component.code] ?? 0
-                  const active = quantity > 0
-                  return (
-                    <div
-                      key={component.id}
-                      className={cn(
-                        'flex items-start gap-3 border p-3 transition-colors',
-                        active ? 'border-orange/60 bg-orange/5' : 'border-garage-700 bg-garage-900',
-                      )}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => toggleComponent(component.code)}
-                        className={cn(
-                          'mt-0.5 grid size-5 shrink-0 place-items-center border',
-                          active ? 'border-orange bg-orange text-garage-950' : 'border-garage-500 text-transparent',
-                        )}
-                        aria-pressed={active}
-                        aria-label={`Toggle ${component.label}`}
-                      >
-                        <Check className="size-3" strokeWidth={3} />
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-3">
-                          <p className="text-sm text-offwhite">{component.label}</p>
-                          <p className="shrink-0 font-mono text-xs text-amber">{formatPrice(component.price)}</p>
-                        </div>
-                        <p className="mt-0.5 text-xs leading-relaxed text-garage-400">{component.description}</p>
-                      </div>
-                      {active ? (
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => bumpComponent(component.code, -1)}
-                            className="grid size-6 place-items-center border border-garage-600 text-garage-300"
-                            aria-label={`Remove one ${component.label}`}
-                          >
-                            <Minus className="size-3" />
-                          </button>
-                          <span className="w-6 text-center font-mono text-xs">{quantity}</span>
-                          <button
-                            type="button"
-                            onClick={() => bumpComponent(component.code, 1)}
-                            disabled={quantity >= 4}
-                            className="grid size-6 place-items-center border border-garage-600 text-garage-300 disabled:opacity-40"
-                            aria-label={`Add one ${component.label}`}
-                          >
-                            <Plus className="size-3" />
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
-                  )
-                })}
-                {relevantComponents.length === 0 ? (
-                  <p className="border border-dashed border-garage-700 px-4 py-6 text-sm text-garage-300">
-                    No components are listed for this request type. Send the request anyway and the admin will quote it
-                    by hand.
-                  </p>
-                ) : null}
+              <p className="mb-2 text-xs font-medium uppercase tracking-[0.12em] text-garage-200">
+                2. Modif / Object / Part (Rp 5.000 each)
+              </p>
+              <div className="mb-3 flex items-center justify-between border border-orange/40 bg-orange/5 p-3">
+                <div>
+                  <p className="text-sm text-offwhite">Number of Modif / Object / Parts</p>
+                  <p className="text-xs text-garage-400">Rp 5.000 per modif, object, or part</p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setCustomPartCount((prev) => Math.max(kind === 'modify' ? 1 : 0, prev - 1))}
+                    className="grid size-7 place-items-center border border-garage-600 text-garage-300 hover:text-offwhite"
+                    aria-label="Decrease modif count"
+                  >
+                    <Minus className="size-3" />
+                  </button>
+                  <span className="w-7 text-center font-mono text-sm text-amber">{customPartCount}</span>
+                  <button
+                    type="button"
+                    onClick={() => setCustomPartCount((prev) => Math.min(20, prev + 1))}
+                    className="grid size-7 place-items-center border border-garage-600 text-garage-300 hover:text-offwhite"
+                    aria-label="Increase modif count"
+                  >
+                    <Plus className="size-3" />
+                  </button>
+                </div>
               </div>
+
+              {relevantComponents.length > 0 ? (
+                <div className="space-y-2">
+                  {relevantComponents.map((component) => {
+                    const quantity = selection[component.code] ?? 0
+                    const active = quantity > 0
+                    return (
+                      <div
+                        key={component.id}
+                        className={cn(
+                          'flex items-start gap-3 border p-3 transition-colors',
+                          active ? 'border-orange/60 bg-orange/5' : 'border-garage-700 bg-garage-900',
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleComponent(component.code)}
+                          className={cn(
+                            'mt-0.5 grid size-5 shrink-0 place-items-center border',
+                            active ? 'border-orange bg-orange text-garage-950' : 'border-garage-500 text-transparent',
+                          )}
+                          aria-pressed={active}
+                          aria-label={`Toggle ${component.label}`}
+                        >
+                          <Check className="size-3" strokeWidth={3} />
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-3">
+                            <p className="text-sm text-offwhite">{component.label}</p>
+                            <p className="shrink-0 font-mono text-xs text-amber">{formatPrice(MOD_PART_PRICE)}</p>
+                          </div>
+                          <p className="mt-0.5 text-xs leading-relaxed text-garage-400">{component.description}</p>
+                        </div>
+                        {active ? (
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => bumpComponent(component.code, -1)}
+                              className="grid size-6 place-items-center border border-garage-600 text-garage-300"
+                              aria-label={`Remove one ${component.label}`}
+                            >
+                              <Minus className="size-3" />
+                            </button>
+                            <span className="w-6 text-center font-mono text-xs">{quantity}</span>
+                            <button
+                              type="button"
+                              onClick={() => bumpComponent(component.code, 1)}
+                              disabled={quantity >= 10}
+                              className="grid size-6 place-items-center border border-garage-600 text-garage-300 disabled:opacity-40"
+                              aria-label={`Add one ${component.label}`}
+                            >
+                              <Plus className="size-3" />
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : null}
             </div>
 
             <div>
               <p className="mb-2 text-xs font-medium uppercase tracking-[0.12em] text-garage-200">
-                3. Reference files <span className="text-garage-500">(optional)</span>
+                {kind === 'modify' ? (
+                  <>
+                    3. Upload your skin image <span className="text-orange">*</span>
+                  </>
+                ) : (
+                  <>
+                    3. Reference files <span className="text-garage-500">(optional)</span>
+                  </>
+                )}
               </p>
               <label className="flex cursor-pointer flex-col items-center justify-center gap-2 border border-dashed border-garage-600 bg-garage-900 px-4 py-8 text-center transition-colors hover:border-orange/60">
                 <FileUp className="size-5 text-garage-400" />
-                <span className="text-sm text-garage-200">Add images or an archive</span>
+                <span className="text-sm text-garage-200">
+                  {kind === 'modify' ? 'Upload your skin image (required)' : 'Add reference images or an archive'}
+                </span>
                 <span className="text-xs text-garage-500">Up to 6 files · PNG, JPG, WEBP, PDF, ZIP · max 8 MB each</span>
                 <input
                   type="file"
@@ -487,41 +483,49 @@ export default function CustomRequestPage() {
                 <Sparkles className="size-3.5 text-amber" />
               </div>
               <div className="divide-y divide-garage-800">
-                {kind === 'modify' ? (
-                  <div className="flex items-items-start justify-between px-4 py-2.5">
+                {kind === 'from_zero' ? (
+                  <div className="flex items-start justify-between px-4 py-2.5">
                     <div>
-                      <p className="text-xs text-garage-200">Base skin</p>
+                      <p className="text-xs text-garage-200">Custom Skin Fullped (Base)</p>
+                      <p className="font-mono text-[10px] text-garage-500">Full character build</p>
+                    </div>
+                    <span className="font-mono text-xs text-garage-200">{formatPrice(FULLPED_BASE_PRICE)}</span>
+                  </div>
+                ) : (
+                  <div className="flex items-start justify-between px-4 py-2.5">
+                    <div>
+                      <p className="text-xs text-garage-200">Customer skin image</p>
                       <p className="font-mono text-[10px] text-garage-500">
-                        {baseProduct ? baseProduct.name : 'Not chosen'}
+                        {files.length > 0 ? `${files.length} file(s) attached` : 'Attach your skin image'}
                       </p>
                     </div>
+                    <span className="font-mono text-xs text-garage-400">Own skin</span>
+                  </div>
+                )}
+
+                {customPartCount > 0 ? (
+                  <div className="flex items-start justify-between px-4 py-2.5">
+                    <p className="text-xs text-garage-200">Modif / Object / Part ×{customPartCount}</p>
                     <span className="font-mono text-xs text-garage-200">
-                      {baseProduct ? formatPrice(baseProduct.price) : '—'}
+                      {formatPrice(customPartCount * MOD_PART_PRICE)}
                     </span>
                   </div>
                 ) : null}
 
-                {selectedCodes.length > 0 ? (
-                  selectedCodes.map((item) => {
-                    const component = relevantComponents.find((row) => row.code === item.code)
-                    if (!component) return null
+                {relevantComponents
+                  .filter((c) => (selection[c.code] ?? 0) > 0)
+                  .map((component) => {
+                    const qty = selection[component.code]
                     return (
-                      <div key={item.code} className="flex items-start justify-between px-4 py-2.5">
-                        <div>
-                          <p className="text-xs text-garage-200">
-                            {component.label}
-                            {item.quantity > 1 ? ` ×${item.quantity}` : ''}
-                          </p>
-                        </div>
-                        <span className="font-mono text-xs text-garage-200">
-                          {formatPrice(component.price * item.quantity)}
-                        </span>
+                      <div key={component.code} className="flex items-start justify-between px-4 py-2.5">
+                        <p className="text-xs text-garage-200">
+                          {component.label}
+                          {qty > 1 ? ` ×${qty}` : ''}
+                        </p>
+                        <span className="font-mono text-xs text-garage-200">{formatPrice(MOD_PART_PRICE * qty)}</span>
                       </div>
                     )
-                  })
-                ) : (
-                  <div className="px-4 py-3 text-xs text-garage-500">No components selected yet.</div>
-                )}
+                  })}
               </div>
 
               <div className="border-t border-garage-700 bg-garage-950 px-4 py-3">
@@ -530,7 +534,7 @@ export default function CustomRequestPage() {
                   <span className="font-display text-2xl text-amber">{formatPrice(estimate)}</span>
                 </div>
                 <p className="mt-1 text-[11px] leading-relaxed text-garage-500">
-                  Not a final quote. The admin confirms scope, then sends a fixed price and a delivery date.
+                  Fullped 20K · Modif/Object/Part 5K each. Admin confirms final scope on WhatsApp.
                 </p>
               </div>
 
@@ -552,7 +556,7 @@ export default function CustomRequestPage() {
 
             <div className="mt-3 border border-garage-700 bg-garage-900/60 p-4">
               <p className="text-xs leading-relaxed text-garage-400">
-                Need to talk first? Message the owner on WhatsApp and mention the request type. You can also{' '}
+                Need to talk first? Message {settings.ownerName} on WhatsApp and mention the request type. You can also{' '}
                 <a
                   href={`https://wa.me/${settings.ownerWhatsapp}`}
                   target="_blank"
@@ -569,8 +573,8 @@ export default function CustomRequestPage() {
 
         <div className="mt-12 grid gap-4 md:grid-cols-3">
           {[
-            { title: 'Send the reference', body: 'Screenshots, sketches, or a link. The more angles, the fewer revisions.' },
-            { title: 'Read the quote', body: 'The admin answers with a fixed price, a date, and what is included.' },
+            { title: 'Send your skin', body: 'Upload your own skin image or reference. More angles mean fewer revisions.' },
+            { title: 'Transparent pricing', body: 'Fullped 20K + 5K per modif/object/part. Modify skin 5K per modif/part/object.' },
             { title: 'Approve and track', body: 'You accept, work starts, and the request page shows each status change.' },
           ].map((card, index) => (
             <div key={card.title} className="border border-garage-700 bg-garage-900 p-5">

@@ -9,18 +9,17 @@ import {
   Package,
   Plus,
   ShieldCheck,
-  Star,
   Truck,
   MessageCircle,
 } from 'lucide-react'
-import { fetchProductBySlug, fetchReviews } from '../lib/data'
-import type { ProductWithInventory, Review, OrderResult } from '../types/domain'
+import { fetchProductBySlug } from '../lib/data'
+import type { ProductWithInventory, OrderResult } from '../types/domain'
 import { Button, LinkButton, AnchorButton } from '../components/ui/Button'
 import { Section, Alert, Spinner, EmptyState } from '../components/ui/Layout'
 import { StatusPill } from '../components/ui/Pill'
 import { Field, TextArea, TextInput } from '../components/ui/Field'
 import { categoryLabels } from '../lib/products'
-import { cn, formatPrice, formatDate } from '../lib/format'
+import { cn, formatPrice } from '../lib/format'
 import { productImageUrl } from '../lib/storage'
 import { createOrder } from '../lib/checkout'
 import { createOrderSchema } from '../lib/validation'
@@ -34,7 +33,6 @@ export default function ProductDetailPage() {
   const { notify } = useToast()
 
   const [product, setProduct] = useState<ProductWithInventory | null>(null)
-  const [reviews, setReviews] = useState<Review[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -56,10 +54,6 @@ export default function ProductDetailPage() {
         const row = await fetchProductBySlug(slug)
         if (!active) return
         setProduct(row)
-        if (row) {
-          const reviewRows = await fetchReviews({ productId: row.id, limit: 6 })
-          if (active) setReviews(reviewRows)
-        }
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : 'Could not load that product.')
       } finally {
@@ -158,10 +152,6 @@ export default function ProductDetailPage() {
     )
   }
 
-  const specs = Object.entries(product.specs)
-  const ratingLabel =
-    product.ratingAverage === null ? 'No ratings yet' : `${product.ratingAverage.toFixed(1)} from ${product.ratingCount} reviews`
-
   return (
     <>
       <div className="border-b border-garage-700">
@@ -231,24 +221,6 @@ export default function ProductDetailPage() {
               </div>
             </div>
 
-            {specs.length > 0 ? (
-              <div className="mt-8 border border-garage-700">
-                <div className="border-b border-garage-700 px-4 py-3">
-                  <p className="label-eyebrow">Specifications</p>
-                </div>
-                <dl className="divide-y divide-garage-800">
-                  {specs.map(([key, value]) => (
-                    <div key={key} className="grid grid-cols-[130px_1fr] gap-4 px-4 py-2.5">
-                      <dt className="text-xs uppercase tracking-[0.1em] text-garage-500">
-                        {key.replace(/([A-Z])/g, ' $1').replace(/^./, (char) => char.toUpperCase())}
-                      </dt>
-                      <dd className="font-mono text-xs text-garage-200">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            ) : null}
-
             {product.compatibility ? (
               <div className="mt-6 flex gap-3 border border-garage-700 bg-garage-900 p-4">
                 <Info className="mt-0.5 size-4 shrink-0 text-amber" />
@@ -258,42 +230,6 @@ export default function ProductDetailPage() {
                 </div>
               </div>
             ) : null}
-
-            <div className="mt-8">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="font-display text-2xl">Reviews</h2>
-                <span className="text-xs text-garage-400">{ratingLabel}</span>
-              </div>
-              {reviews.length > 0 ? (
-                <div className="divide-y divide-garage-800 border-y border-garage-700">
-                  {reviews.map((review) => (
-                    <div key={review.id} className="py-4">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm text-offwhite">{review.authorName}</span>
-                        <div className="flex items-center gap-0.5 text-amber">
-                          {Array.from({ length: 5 }).map((_, index) => (
-                            <Star
-                              key={index}
-                              className="size-3"
-                              strokeWidth={1.5}
-                              fill={index < review.rating ? 'currentColor' : 'none'}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <p className="mt-2 text-sm leading-relaxed text-garage-300">{review.body}</p>
-                      <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.12em] text-garage-600">
-                        {formatDate(review.createdAt)}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="border border-dashed border-garage-700 px-4 py-6 text-sm text-garage-300">
-                  No published reviews for this product yet.
-                </p>
-              )}
-            </div>
           </div>
 
           <div className="lg:sticky lg:top-20 lg:self-start">
@@ -349,8 +285,8 @@ export default function ProductDetailPage() {
                 {result ? (
                   <div className="mt-4 space-y-3">
                     <Alert tone="success" title={`Order ${result.orderCode} created`}>
-                      Slots are reserved. Send the total of {formatPrice(result.totalPrice)} and upload the receipt on
-                      the order page before the countdown ends.
+                      Slots are reserved. Send the total of {formatPrice(result.totalPrice)} and confirm your order via
+                      WhatsApp before the countdown ends.
                     </Alert>
                     <div className="grid gap-2">
                       <LinkButton to={`/order/${result.orderCode}`} size="lg">

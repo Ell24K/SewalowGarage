@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { MessageCircle, MessagesSquare, Wrench, ArrowUpRight } from 'lucide-react'
+import { MessageCircle, MessagesSquare, ArrowUpRight } from 'lucide-react'
 import { useSite } from '../../context/SiteContext'
 import { displayPhone } from '../../lib/phone'
 
@@ -43,9 +43,14 @@ export function Footer() {
         <div className="grid gap-10 md:grid-cols-[1.4fr_repeat(3,1fr)]">
           <div>
             <div className="flex items-center gap-2.5">
-              <span className="grid size-8 place-items-center bg-orange text-garage-950">
-                <Wrench className="size-4" strokeWidth={2.5} />
-              </span>
+              <video
+                src={`${import.meta.env.BASE_URL}logo.mp4`}
+                autoPlay
+                loop
+                muted
+                playsInline
+                className="size-9 shrink-0 object-cover"
+              />
               <span className="leading-none">
                 <span className="block font-display text-lg uppercase tracking-[0.06em]">Sewalow</span>
                 <span className="block font-mono text-[9px] uppercase tracking-[0.34em] text-garage-500">Garage</span>

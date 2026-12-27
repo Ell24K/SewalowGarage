@@ -33,8 +33,6 @@ export function mapProduct(row: CatalogRow): ProductWithInventory {
   const availableSlots = Number(row.available_slots ?? 0)
   const totalSlots = Number(row.total_slots ?? 0)
   const lowStockThreshold = Number(row.low_stock_threshold ?? 0)
-  const ratingAverage =
-    row.rating_average === null || row.rating_average === undefined ? null : Number(row.rating_average)
 
   return {
     id: row.id,
@@ -61,21 +59,30 @@ export function mapProduct(row: CatalogRow): ProductWithInventory {
     availableSlots,
     status: computeStatus({ availableSlots, totalSlots, lowStockThreshold, isPublished: row.is_published }),
     salesCount: Number(row.sales_count ?? 0),
-    ratingAverage,
-    ratingCount: Number(row.rating_count ?? 0),
   }
 }
 
-export const categoryLabels: Record<ProductCategory, string> = {
+export const categoryLabels: Record<string, string> = {
   samp_skins: 'SA-MP Skins',
   tools: 'Tools',
   other: 'Other Things',
 }
 
-export const categoryDescriptions: Record<ProductCategory, string> = {
+export const categoryDescriptions: Record<string, string> = {
   samp_skins: 'Character skins, packs, and sets tested on live servers.',
   tools: 'Utilities for texture packing, model checks, and server assets.',
   other: 'Branding, audits, and work that is not a skin or a tool.',
+}
+
+export function getCategoryLabel(slug: string, customList?: Array<{ slug: string; label: string }>): string {
+  const found = customList?.find((c) => c.slug === slug)
+  if (found) return found.label
+  if (categoryLabels[slug]) return categoryLabels[slug]
+  return slug
+    .split(/[_-]/)
+    .filter(Boolean)
+    .map((part) => part[0]?.toUpperCase() + part.slice(1))
+    .join(' ')
 }
 
 export const statusLabels: Record<ProductStatus, string> = {

@@ -30,8 +30,11 @@ export function displayPhone(input: string): string {
   return `+62 ${groups.join('-')}`
 }
 
-export function staffEmail(phone: string): string {
-  return `${normalizePhone(phone)}@${staffEmailDomain}`
+export function staffEmail(usernameOrEmail: string): string {
+  const trimmed = (usernameOrEmail ?? '').trim().toLowerCase()
+  if (trimmed.includes('@')) return trimmed
+  const clean = trimmed.replace(/[^a-z0-9._-]/g, '')
+  return `${clean}@${staffEmailDomain}`
 }
 
 export function waLink(phone: string, message?: string): string {

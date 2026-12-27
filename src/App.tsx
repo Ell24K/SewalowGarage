@@ -16,7 +16,6 @@ import OrderPage from './pages/OrderPage'
 import AboutPage from './pages/AboutPage'
 import FaqPage from './pages/FaqPage'
 import ContactPage from './pages/ContactPage'
-import ReviewsPage from './pages/ReviewsPage'
 import { TermsPage, PrivacyPage } from './pages/LegalPages'
 import NotFoundPage from './pages/NotFoundPage'
 
@@ -41,7 +40,6 @@ export default function App() {
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/faq" element={<FaqPage />} />
                 <Route path="/contact" element={<ContactPage />} />
-                <Route path="/reviews" element={<ReviewsPage />} />
                 <Route path="/terms" element={<TermsPage />} />
                 <Route path="/privacy" element={<PrivacyPage />} />
                 <Route path="*" element={<NotFoundPage />} />

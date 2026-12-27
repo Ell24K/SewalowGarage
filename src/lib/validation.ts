@@ -57,17 +57,22 @@ export const createRequestSchema = {
   safeParse(input: {
     buyerName: string
     buyerWhatsapp: string
-    title: string
+    title?: string
     description: string
     kind: 'from_zero' | 'modify'
     baseProductId?: string | null
     components: Array<{ code: string; quantity: number }>
+    fileCount?: number
   }): Result<RequestFormValues> {
+    const rawDesc = input.description.trim()
+    const autoTitle =
+      (input.title ?? '').trim() ||
+      (input.kind === 'from_zero' ? 'Custom Skin Fullped' : 'Modify Existing Skin')
     const values: RequestFormValues = {
       buyerName: input.buyerName.trim(),
       buyerWhatsapp: input.buyerWhatsapp.trim(),
-      title: input.title.trim(),
-      description: input.description.trim(),
+      title: autoTitle.slice(0, 120),
+      description: rawDesc,
       baseProductId: input.baseProductId ?? null,
       components: input.components,
     }
@@ -75,35 +80,11 @@ export const createRequestSchema = {
     if (!isValidPhone(values.buyerWhatsapp)) {
       return fail(values, 'Enter a WhatsApp number in international format, e.g. 6281234567890.')
     }
-    if (values.title.length < 3) return fail(values, 'Give the request a short title.')
-    if (values.title.length > 120) return fail(values, 'Keep the title under 120 characters.')
-    if (values.description.length < 20) return fail(values, 'Describe the request in at least 20 characters.')
+    if (values.description.length < 10) return fail(values, 'Describe the request in at least 10 characters.')
     if (values.description.length > 4000) return fail(values, 'Keep the description under 4000 characters.')
-    if (input.kind === 'modify' && !values.baseProductId) {
-      return fail(values, 'Choose the skin you want modified.')
+    if (input.kind === 'modify' && (input.fileCount ?? 0) === 0) {
+      return fail(values, 'Upload an image of your skin that you want modified.')
     }
-    if (values.components.length === 0) return fail(values, 'Select at least one component to price.')
-    return ok(values)
-  },
-}
-
-export interface ReviewFormValues {
-  authorName: string
-  rating: number
-  body: string
-}
-
-export const reviewSchema = {
-  safeParse(input: { authorName: string; rating: number; body: string }): Result<ReviewFormValues> {
-    const values = {
-      authorName: input.authorName.trim(),
-      rating: Math.trunc(input.rating),
-      body: input.body.trim(),
-    }
-    if (values.authorName.length < 2) return fail(values, 'Enter the name to publish.')
-    if (values.rating < 1 || values.rating > 5) return fail(values, 'Pick a rating from 1 to 5.')
-    if (values.body.length < 10) return fail(values, 'Write at least 10 characters.')
-    if (values.body.length > 1000) return fail(values, 'Keep the review under 1000 characters.')
     return ok(values)
   },
 }

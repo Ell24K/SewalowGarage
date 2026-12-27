@@ -33,15 +33,15 @@ export function ProductCard({ product, compact = false }: { product: ProductWith
           </div>
         )}
 
-        <div className="absolute left-3 top-3 flex flex-col items-start gap-1.5">
+        <div className="absolute left-3 top-3 flex flex-col items-start gap-1">
           {product.isBestSeller ? (
-            <span className="inline-flex items-center gap-1 bg-orange px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-garage-950">
+            <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-orange drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
               <Sparkles className="size-2.5" />
               Best seller
             </span>
           ) : null}
           {soldOut ? (
-            <span className="bg-garage-950/90 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-signal-red">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-signal-red drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
               Sold out
             </span>
           ) : null}

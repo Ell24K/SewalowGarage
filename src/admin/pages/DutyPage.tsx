@@ -7,7 +7,6 @@ import { DutyToggle } from '../components/DutyToggle'
 import { requireClient, toAppError } from '../../lib/supabase'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
-import { displayPhone } from '../../lib/phone'
 import { formatDateTime } from '../../lib/format'
 import { Button } from '../../components/ui/Button'
 
@@ -148,19 +147,20 @@ export function DutyPage() {
                       <div>
                         <p className="text-sm text-offwhite">{row.display_name}</p>
                         <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-garage-500">
-                          {row.role} · {displayPhone(row.phone)}
+                          {row.role}
                         </p>
                       </div>
                       <span
                         className={
-                          'border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] ' +
+                          'inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] ' +
                           (row.status === 'online' && !stale
-                            ? 'border-signal-green/40 bg-signal-green/10 text-signal-green'
+                            ? 'text-signal-green'
                             : row.status === 'busy' && !stale
-                              ? 'border-amber/40 bg-amber/10 text-amber'
-                              : 'border-garage-600 text-garage-300')
+                              ? 'text-amber'
+                              : 'text-garage-400')
                         }
                       >
+                        <span className="size-1.5 rounded-full bg-current" />
                         {stale ? 'stale' : row.status}
                       </span>
                     </div>

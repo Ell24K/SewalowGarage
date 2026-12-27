@@ -1,15 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Lock, Wrench } from 'lucide-react'
+import { ArrowLeft, Lock } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { Button } from '../../components/ui/Button'
 import { Field, TextInput } from '../../components/ui/Field'
 import { Alert } from '../../components/ui/Layout'
-import { isValidPhone } from '../../lib/phone'
 
 export function AdminLogin() {
   const { signIn } = useAuth()
-  const [phone, setPhone] = useState('')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -17,8 +16,8 @@ export function AdminLogin() {
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     setError(null)
-    if (!isValidPhone(phone)) {
-      setError('Enter the staff WhatsApp number used for sign-in.')
+    if (username.trim().length < 2) {
+      setError('Enter your staff username (e.g. admin).')
       return
     }
     if (password.length < 6) {
@@ -27,7 +26,7 @@ export function AdminLogin() {
     }
     setSubmitting(true)
     try {
-      await signIn(phone, password)
+      await signIn(username.trim(), password)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Sign-in failed.')
     } finally {
@@ -37,11 +36,16 @@ export function AdminLogin() {
 
   return (
     <div className="grid min-h-dvh place-items-center bg-garage-950 px-5 py-12">
-      <div className="w-full max-w-sm">
+      <div className="w-full max-w-sm animate-fade-up">
         <Link to="/" className="mb-8 flex items-center gap-2.5">
-          <span className="grid size-8 place-items-center bg-orange text-garage-950">
-            <Wrench className="size-4" strokeWidth={2.5} />
-          </span>
+          <video
+            src={`${import.meta.env.BASE_URL}logo.mp4`}
+            autoPlay
+            loop
+            muted
+            playsInline
+            className="size-9 shrink-0 object-cover"
+          />
           <span className="leading-none">
             <span className="block font-display text-lg uppercase tracking-[0.06em]">Sewalow</span>
             <span className="block font-mono text-[9px] uppercase tracking-[0.34em] text-garage-500">Garage</span>
@@ -56,12 +60,11 @@ export function AdminLogin() {
               <h1 className="font-display text-2xl">Staff sign in</h1>
             </div>
             <form onSubmit={handleSubmit} className="space-y-4">
-              <Field label="WhatsApp number" required hint="Owner or admin">
+              <Field label="Username" required hint="e.g. admin">
                 <TextInput
-                  value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
-                  placeholder="6281234567890"
-                  inputMode="tel"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder="admin"
                   autoComplete="username"
                 />
               </Field>
@@ -79,7 +82,7 @@ export function AdminLogin() {
               </Button>
             </form>
             <p className="mt-4 text-[11px] leading-relaxed text-garage-500">
-              Staff accounts are created by the owner in Supabase. There is no public sign-up.
+              Staff accounts are managed by Owner (Dika) and Admin (Pierre).
             </p>
           </div>
         </div>

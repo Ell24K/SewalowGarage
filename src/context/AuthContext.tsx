@@ -8,7 +8,7 @@ interface AuthState {
   profile: Profile | null
   loading: boolean
   error: string | null
-  signIn: (phone: string, password: string) => Promise<void>
+  signIn: (username: string, password: string) => Promise<void>
   signOut: () => Promise<void>
   refresh: () => Promise<void>
 }
@@ -61,10 +61,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [refresh])
 
-  const signIn = useCallback(async (phone: string, password: string) => {
+  const signIn = useCallback(async (username: string, password: string) => {
     setError(null)
     try {
-      const next = await signInStaff(phone, password)
+      const next = await signInStaff(username, password)
       setProfile(next)
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Sign-in failed.'

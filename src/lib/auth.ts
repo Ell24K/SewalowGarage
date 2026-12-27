@@ -2,6 +2,20 @@ import { requireClient, supabase, toAppError } from './supabase'
 import { staffEmail } from './phone'
 import type { Profile } from '../types/domain'
 
+function mapProfileRow(data: Record<string, unknown>): Profile {
+  const role = (data.role as Profile['role']) ?? 'admin'
+  const fallbackUsername = role === 'owner' ? 'dika' : 'admin'
+  return {
+    id: String(data.id ?? ''),
+    username: typeof data.username === 'string' && data.username ? data.username : fallbackUsername,
+    phone: typeof data.phone === 'string' ? data.phone : null,
+    displayName: typeof data.display_name === 'string' && data.display_name ? data.display_name : role === 'owner' ? 'Dika' : 'Pierre',
+    role,
+    isActive: Boolean(data.is_active),
+    createdAt: String(data.created_at ?? ''),
+  }
+}
+
 export async function fetchOwnProfile(): Promise<Profile | null> {
   const client = requireClient()
   const { data: auth } = await client.auth.getUser()
@@ -13,23 +27,16 @@ export async function fetchOwnProfile(): Promise<Profile | null> {
     .maybeSingle()
   if (error) throw toAppError(error)
   if (!data) return null
-  return {
-    id: data.id,
-    phone: data.phone,
-    displayName: data.display_name,
-    role: data.role,
-    isActive: data.is_active,
-    createdAt: data.created_at,
-  }
+  return mapProfileRow(data as Record<string, unknown>)
 }
 
-export async function signInStaff(phone: string, password: string): Promise<Profile> {
+export async function signInStaff(username: string, password: string): Promise<Profile> {
   const client = requireClient()
   const { data, error } = await client.auth.signInWithPassword({
-    email: staffEmail(phone),
+    email: staffEmail(username),
     password,
   })
-  if (error) throw toAppError('Wrong number or password.')
+  if (error) throw toAppError('Wrong username or password.')
   if (!data.user) throw toAppError('Sign-in failed.')
 
   const { data: profile, error: profileError } = await client
@@ -48,14 +55,7 @@ export async function signInStaff(phone: string, password: string): Promise<Prof
     throw toAppError('This staff account is disabled.')
   }
 
-  return {
-    id: profile.id,
-    phone: profile.phone,
-    displayName: profile.display_name,
-    role: profile.role,
-    isActive: profile.is_active,
-    createdAt: profile.created_at,
-  }
+  return mapProfileRow(profile as Record<string, unknown>)
 }
 
 export async function signOutStaff(): Promise<void> {

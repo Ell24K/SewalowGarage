@@ -12,38 +12,35 @@ import {
   MessageCircle,
   MessagesSquare,
   Palette,
+  Radio,
   ShieldCheck,
-  Star,
   Wrench,
   Zap,
 } from 'lucide-react'
 import { useResolvedSettings, useSite } from '../context/SiteContext'
-import { fetchAnnouncements, fetchCatalog, fetchComponentCatalog, fetchFaqs, fetchReviews } from '../lib/data'
-import type { Announcement, ComponentCatalogItem, Faq, ProductWithInventory, Review } from '../types/domain'
+import { fetchAnnouncements, fetchCatalog, fetchFaqs, fetchStoreCategories } from '../lib/data'
+import type { Announcement, Faq, ProductWithInventory, StoreCategory } from '../types/domain'
 import { ProductCard, ProductCardSkeleton } from '../components/shop/ProductCard'
 import { LinkButton, AnchorButton } from '../components/ui/Button'
 import { Section, SectionHeading, Alert } from '../components/ui/Layout'
-import { DutyPill, Tag } from '../components/ui/Pill'
-import { categoryDescriptions, categoryLabels } from '../lib/products'
-import { displayPhone, waLink } from '../lib/phone'
+import { DutyPill } from '../components/ui/Pill'
+import { waLink } from '../lib/phone'
 import { relativeTime, formatPrice } from '../lib/format'
 import { isSupabaseConfigured } from '../lib/env'
 
-const fallbackScope = [
-  { id: 'concept', code: 'ZERO_CONCEPT', label: 'Concept drafting', price: 50000 },
-  { id: 'model', code: 'ZERO_MODEL', label: 'Base model build', price: 175000 },
-  { id: 'tex', code: 'ZERO_TEX', label: 'Texture set', price: 85000 },
-  { id: 'variant', code: 'ZERO_VARIANTS', label: 'Second variant', price: 40000 },
+const customPricingScope = [
+  { id: 'fullped', label: 'Custom Skin Fullped (Base)', price: 20000 },
+  { id: 'fullped_mod', label: 'Custom Fullped — per Modif / Object / Part', price: 5000 },
+  { id: 'modify_part', label: 'Modify Skin — per Modif / Part / Object', price: 5000 },
 ]
 
 export default function HomePage() {
   const settings = useResolvedSettings()
   const { duty } = useSite()
   const [products, setProducts] = useState<ProductWithInventory[]>([])
-  const [reviews, setReviews] = useState<Review[]>([])
+  const [categories, setCategories] = useState<StoreCategory[]>([])
   const [faqs, setFaqs] = useState<Faq[]>([])
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
-  const [scope, setScope] = useState<ComponentCatalogItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -51,19 +48,17 @@ export default function HomePage() {
     let active = true
     void (async () => {
       try {
-        const [catalog, reviewRows, faqRows, announcementRows, componentRows] = await Promise.all([
+        const [catalog, categoryRows, faqRows, announcementRows] = await Promise.all([
           fetchCatalog(),
-          fetchReviews({ limit: 6 }),
+          fetchStoreCategories(),
           fetchFaqs(),
           fetchAnnouncements(2),
-          fetchComponentCatalog(),
         ])
         if (!active) return
         setProducts(catalog)
-        setReviews(reviewRows)
+        setCategories(categoryRows.filter((c) => c.isActive))
         setFaqs(faqRows)
         setAnnouncements(announcementRows)
-        setScope(componentRows.filter((row) => row.kind === 'from_zero').slice(0, 4))
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : 'Could not load the store.')
       } finally {
@@ -101,24 +96,65 @@ export default function HomePage() {
   const adminDuty = duty.find((row) => row.role === 'admin')
   const anyoneLive = duty.some((row) => row.status === 'online')
 
+  const discordLink = settings.discordUrl || 'https://discord.gg/sewalowgarage'
+  const waChannelLink = settings.whatsappChannelUrl || 'https://whatsapp.com/channel/sewalowgarage'
+
   return (
     <>
+      <div className="overflow-hidden border-b border-garage-700 bg-garage-900">
+        <div className="marquee-track flex w-max items-center gap-10 py-2.5 text-xs">
+          {[0, 1].map((dup) => (
+            <div key={dup} className="flex shrink-0 items-center gap-8 px-4">
+              <span className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-amber">
+                <Radio className="size-3.5 text-orange" />
+                Sewalow Garage Info
+              </span>
+              <span className="text-garage-200">
+                Custom Skin Fullped Rp 20.000 · Modif / Object / Part Rp 5.000 · Modify Skin Rp 5.000 / part
+              </span>
+              <a
+                href={discordLink}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-orange underline-offset-4 hover:underline"
+              >
+                <MessagesSquare className="size-3.5" />
+                Join Discord
+              </a>
+              <a
+                href={waChannelLink}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-signal-green underline-offset-4 hover:underline"
+              >
+                <MessageCircle className="size-3.5" />
+                Saluran WhatsApp
+              </a>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <section className="relative overflow-hidden border-b border-garage-700">
         <div className="absolute inset-0 grid-plate opacity-[0.35]" aria-hidden="true" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(242,140,40,0.14),transparent_55%)]" aria-hidden="true" />
         <div className="relative mx-auto w-full max-w-[1180px] px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
           <div className="grid items-center gap-12 lg:grid-cols-[1.15fr_0.85fr]">
-            <div>
-              <div className="mb-5 flex flex-wrap items-center gap-2">
-                <Tag tone="orange">Est. 2019</Tag>
-                <Tag>Two admins</Tag>
+            <div className="animate-fade-up">
+              <p className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] uppercase tracking-[0.16em] text-garage-300">
+                <span className="text-orange">Est. 2019</span>
+                <span className="text-garage-600">·</span>
+                <span>{settings.ownerName} &amp; {settings.adminName}</span>
                 {anyoneLive ? (
-                  <span className="inline-flex items-center gap-1.5 border border-signal-green/40 bg-signal-green/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-signal-green">
-                    <span className="size-1.5 animate-pulse rounded-full bg-signal-green" />
-                    Admins online
-                  </span>
+                  <>
+                    <span className="text-garage-600">·</span>
+                    <span className="inline-flex items-center gap-1.5 text-signal-green">
+                      <span className="size-1.5 animate-pulse rounded-full bg-signal-green" />
+                      Staff online
+                    </span>
+                  </>
                 ) : null}
-              </div>
+              </p>
 
               <h1 className="max-w-2xl text-[2.6rem] leading-[0.98] sm:text-6xl lg:text-[4.1rem]">
                 {settings.heroHeadline}
@@ -172,8 +208,8 @@ export default function HomePage() {
                   </div>
                   <div className="mt-4 space-y-3">
                     {[
-                      { name: settings.ownerName, role: 'Owner', row: ownerDuty, phone: settings.ownerWhatsapp },
-                      { name: settings.adminName, role: 'Admin', row: adminDuty, phone: settings.adminWhatsapp },
+                      { name: settings.ownerName, role: 'Owner', row: ownerDuty },
+                      { name: settings.adminName, role: 'Admin', row: adminDuty },
                     ].map((entry) => (
                       <div
                         key={entry.role}
@@ -182,7 +218,7 @@ export default function HomePage() {
                         <div className="min-w-0">
                           <p className="truncate text-sm text-offwhite">{entry.name}</p>
                           <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-garage-500">
-                            {entry.role} · {displayPhone(entry.phone)}
+                            {entry.role}
                           </p>
                         </div>
                         <DutyPill status={entry.row?.status ?? 'offline'} />
@@ -289,35 +325,35 @@ export default function HomePage() {
       <Section>
         <SectionHeading
           eyebrow="Categories"
-          title="Three shelves"
-          description="Skins, tools, and the work that does not fit either label."
+          title="Store shelves"
+          description="Skins, tools, and custom categories managed by the workshop."
         />
         <div className="grid gap-4 md:grid-cols-3">
-          {(['samp_skins', 'tools', 'other'] as const).map((category) => {
-            const icons = {
+          {categories.map((cat) => {
+            const icons: Record<string, typeof Bike> = {
               samp_skins: Bike,
               tools: Wrench,
               other: Palette,
             }
-            const Icon = icons[category]
+            const Icon = icons[cat.slug] ?? Palette
             return (
               <Link
-                key={category}
-                to={`/store?category=${category}`}
-                className="group flex flex-col justify-between border border-garage-700 bg-garage-900 p-5 transition-colors hover:border-orange/60"
+                key={cat.slug}
+                to={`/store?category=${cat.slug}`}
+                className="group hover-lift flex flex-col justify-between border border-garage-700 bg-garage-900 p-5 transition-all duration-200 hover:border-orange/60"
               >
                 <div>
                   <div className="flex items-start justify-between">
-                    <span className="grid size-10 place-items-center border border-garage-600 bg-garage-950 text-orange">
+                    <span className="grid size-10 place-items-center border border-garage-600 bg-garage-950 text-orange transition-colors group-hover:border-orange/50">
                       <Icon className="size-4.5" strokeWidth={1.75} />
                     </span>
-                    <span className="font-mono text-[11px] text-garage-500">{counts.get(category) ?? 0} items</span>
+                    <span className="font-mono text-[11px] text-garage-500">{counts.get(cat.slug) ?? 0} items</span>
                   </div>
-                  <h3 className="mt-4 font-display text-2xl text-offwhite">{categoryLabels[category]}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-garage-300">{categoryDescriptions[category]}</p>
+                  <h3 className="mt-4 font-display text-2xl text-offwhite">{cat.label}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-garage-300">{cat.description}</p>
                 </div>
                 <span className="mt-6 inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.14em] text-garage-400 group-hover:text-amber">
-                  Open shelf <ArrowRight className="size-3.5" />
+                  Open shelf <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
                 </span>
               </Link>
             )
@@ -329,17 +365,16 @@ export default function HomePage() {
         <div className="grid gap-10 lg:grid-cols-[1fr_1.05fr] lg:items-center">
           <div>
             <p className="label-eyebrow mb-3">Custom commissions</p>
-            <h2 className="text-3xl sm:text-4xl">Bring a reference. Leave with a price.</h2>
+            <h2 className="text-3xl sm:text-4xl">Clear pricing. Built to order.</h2>
             <p className="mt-4 text-sm leading-relaxed text-garage-300">
-              Two ways to order custom work. Modify a skin you already like, or commission a character built from
-              zero. Either way, you pick the components, see an estimate while you fill the form, and get a fixed
-              quote with a delivery date before any modelling starts.
+              Two ways to order custom work. Send an image of your own skin to modify it, or commission a Custom Skin
+              Fullped from zero. You see the estimate live as you add modif, objects, or parts.
             </p>
             <ul className="mt-6 space-y-3">
               {[
-                { icon: Hammer, text: 'Modify an existing skin: texture, head, outfit, props, and LOD pass priced separately.' },
-                { icon: Palette, text: 'From zero: concept drafting, base model, texture set, and a second variant.' },
-                { icon: CheckCircle2, text: 'Quote holds for seven days and states the exact delivery date.' },
+                { icon: Palette, text: 'Custom Skin Fullped: Rp 20.000 base + Rp 5.000 per modif / object / part.' },
+                { icon: Hammer, text: 'Modify your own skin: upload your skin image, Rp 5.000 per modif / part / object.' },
+                { icon: CheckCircle2, text: 'Fixed quote and delivery date confirmed via WhatsApp before work starts.' },
               ].map((item) => (
                 <li key={item.text} className="flex gap-3">
                   <item.icon className="mt-0.5 size-4 shrink-0 text-orange" strokeWidth={1.75} />
@@ -359,11 +394,11 @@ export default function HomePage() {
 
           <div className="border border-garage-700 bg-garage-950">
             <div className="flex items-center justify-between border-b border-garage-700 px-4 py-3">
-              <p className="label-eyebrow">Scope planner</p>
-              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-garage-500">Estimate only</span>
+              <p className="label-eyebrow">Custom skin pricing</p>
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-garage-500">Standard rate</span>
             </div>
             <div className="divide-y divide-garage-800">
-              {(scope.length > 0 ? scope : fallbackScope).map((row) => (
+              {customPricingScope.map((row) => (
                 <div key={row.id} className="flex items-center justify-between px-4 py-3">
                   <span className="text-sm text-garage-200">{row.label}</span>
                   <span className="font-mono text-xs text-amber">{formatPrice(row.price)}</span>
@@ -371,51 +406,13 @@ export default function HomePage() {
               ))}
             </div>
             <div className="flex items-center justify-between border-t border-garage-700 bg-garage-900 px-4 py-3">
-              <span className="text-xs uppercase tracking-[0.14em] text-garage-400">Example total</span>
-              <span className="font-display text-xl text-orange">
-                {formatPrice((scope.length > 0 ? scope : fallbackScope).reduce((sum, row) => sum + row.price, 0))}
-              </span>
+              <span className="text-xs uppercase tracking-[0.14em] text-garage-400">Example Fullped + 1 Part</span>
+              <span className="font-display text-xl text-orange">{formatPrice(25000)}</span>
             </div>
             <p className="px-4 py-3 text-[11px] leading-relaxed text-garage-500">
-              Final quotes depend on the reference you send. The form recalculates as you tick components.
+              Upload your own skin image for modifications, or attach references for a Fullped build.
             </p>
           </div>
-        </div>
-      </Section>
-
-      <Section>
-        <SectionHeading
-          eyebrow="Reviews"
-          title="From people who bought"
-          description="Published reviews are read by an admin before they appear. No ratings without an order."
-        />
-        <div className="grid gap-4 md:grid-cols-3">
-          {(loading ? [] : reviews).map((review) => (
-            <figure key={review.id} className="flex flex-col border border-garage-700 bg-garage-900 p-5">
-              <div className="flex items-center gap-1 text-amber">
-                {Array.from({ length: 5 }).map((_, index) => (
-                  <Star
-                    key={index}
-                    className="size-3.5"
-                    strokeWidth={1.5}
-                    fill={index < review.rating ? 'currentColor' : 'none'}
-                  />
-                ))}
-              </div>
-              <blockquote className="mt-3 flex-1 text-sm leading-relaxed text-garage-200">{review.body}</blockquote>
-              <figcaption className="mt-4 flex items-center justify-between border-t border-garage-800 pt-3">
-                <span className="text-sm text-offwhite">{review.authorName}</span>
-                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-garage-500">
-                  {relativeTime(review.createdAt)}
-                </span>
-              </figcaption>
-            </figure>
-          ))}
-          {!loading && reviews.length === 0 ? (
-            <p className="col-span-full border border-dashed border-garage-700 px-4 py-10 text-center text-sm text-garage-300">
-              No published reviews yet.
-            </p>
-          ) : null}
         </div>
       </Section>
 

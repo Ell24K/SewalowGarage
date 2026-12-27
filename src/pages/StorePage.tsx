@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Filter, PackageSearch, Search, SlidersHorizontal, X } from 'lucide-react'
-import { fetchCatalog } from '../lib/data'
-import type { ProductCategory, ProductWithInventory } from '../types/domain'
+import { fetchCatalog, fetchStoreCategories } from '../lib/data'
+import type { ProductCategory, ProductWithInventory, StoreCategory } from '../types/domain'
 import { ProductCard, ProductCardSkeleton } from '../components/shop/ProductCard'
 import { Section, Alert, EmptyState } from '../components/ui/Layout'
 import { Select, TextInput } from '../components/ui/Field'
@@ -13,7 +13,7 @@ import { cn } from '../lib/format'
 type SortKey = 'newest' | 'price_asc' | 'price_desc' | 'popular' | 'name'
 type AvailabilityFilter = 'all' | 'in_stock' | 'best_seller'
 
-const categories: Array<{ value: 'all' | ProductCategory; label: string }> = [
+const defaultCategories: Array<{ value: 'all' | ProductCategory; label: string }> = [
   { value: 'all', label: 'All categories' },
   { value: 'samp_skins', label: categoryLabels.samp_skins },
   { value: 'tools', label: categoryLabels.tools },
@@ -23,6 +23,7 @@ const categories: Array<{ value: 'all' | ProductCategory; label: string }> = [
 export default function StorePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [products, setProducts] = useState<ProductWithInventory[]>([])
+  const [storeCategories, setStoreCategories] = useState<StoreCategory[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -30,15 +31,26 @@ export default function StorePage() {
   const [availability, setAvailability] = useState<AvailabilityFilter>('all')
   const [showFilters, setShowFilters] = useState(false)
 
+  const categories = useMemo(() => {
+    if (storeCategories.length === 0) return defaultCategories
+    return [
+      { value: 'all' as const, label: 'All categories' },
+      ...storeCategories.filter((c) => c.isActive).map((c) => ({ value: c.slug, label: c.label })),
+    ]
+  }, [storeCategories])
+
   const categoryParam = (searchParams.get('category') ?? 'all') as 'all' | ProductCategory
-  const category = ['all', 'samp_skins', 'tools', 'other'].includes(categoryParam) ? categoryParam : 'all'
+  const category =
+    categoryParam === 'all' || categories.some((c) => c.value === categoryParam) ? categoryParam : 'all'
 
   useEffect(() => {
     let active = true
     void (async () => {
       try {
-        const rows = await fetchCatalog()
-        if (active) setProducts(rows)
+        const [rows, catRows] = await Promise.all([fetchCatalog(), fetchStoreCategories()])
+        if (!active) return
+        setProducts(rows)
+        setStoreCategories(catRows)
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : 'Could not load products.')
       } finally {
